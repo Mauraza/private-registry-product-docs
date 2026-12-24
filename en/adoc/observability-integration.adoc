@@ -63,7 +63,7 @@ They also use these local test host names, not public DNS records:
 [#pr-observability-versions]
 === Versions and architecture
 
-This chapter uses {productname} chart `1.1.29` (application `1.1.3`), {sobservability} backend `2.12.0`, and agent `1.7.19`, deployed on a two-node k3d cluster.
+This chapter uses {productname} chart `1.3.2` (application `1.3.0`), {sobservability} backend `2.14.0`, and agent `1.7.71`, deployed on a two-node k3d cluster.
 {productname} uses Traefik and chart-generated TLS (`expose.tls.certSource: auto`); {sobservability} uses a certificate signed by a local test CA.
 They therefore have different certificate trust requirements, and no host trust settings need to change.
 
@@ -84,17 +84,17 @@ The commands in this chapter run from the repository root and use these componen
 |{productname}
 |`spr`
 |`suse-registry`
-|`1.1.29`
+|`1.3.2`
 
 |{sobservability} backend
 |`suse-observability`
 |`suse-observability`
-|`2.12.0`
+|`2.14.0`
 
 |{sobservability} agent
 |`suse-observability-agent`
 |`suse-observability-agent`
-|`1.7.19`
+|`1.7.71`
 |===
 
 [#pr-observability-data-flow]
@@ -256,7 +256,7 @@ Do not restart {docker} without planning for the disruption to all k3d nodes.
 Do not use `curl -k` or an insecure-registry exception as proof that HTTPS is configured correctly.
 ====
 
-In the private backend values file used in xref:pr-observability-prepare-config[], use this {ingress} configuration (verified against chart `2.12.0` with `helm show values`):
+In the private backend values file used in xref:pr-observability-prepare-config[], use this {ingress} configuration (verified against chart `2.14.0` with `helm show values`):
 
 [source,yaml]
 ----
@@ -321,13 +321,13 @@ A protected Docker auth file containing the credentials can be supplied without 
   --type=kubernetes.io/dockerconfigjson \
   --from-file=.dockerconfigjson="$REGISTRY_AUTH_FILE" \
   --dry-run=client -o yaml | kubectl apply -f -
-{prompt_user}helm show chart oci://registry.suse.com/private-registry/private-registry-helm \
-  --version 1.1.29
-{prompt_user}helm template spr oci://registry.suse.com/private-registry/private-registry-helm \
-  --version 1.1.29 --namespace suse-registry \
+{prompt_user}helm show chart oci://registry.suse.com/private-registry/1.3/private-registry-helm \
+  --version 1.3.2
+{prompt_user}helm template spr oci://registry.suse.com/private-registry/1.3/private-registry-helm \
+  --version 1.3.2 --namespace suse-registry \
   -f "$SPR_INSTALL_VALUES" > /dev/null
-{prompt_user}helm install spr oci://registry.suse.com/private-registry/private-registry-helm \
-  --version 1.1.29 --namespace suse-registry \
+{prompt_user}helm install spr oci://registry.suse.com/private-registry/1.3/private-registry-helm \
+  --version 1.3.2 --namespace suse-registry \
   -f "$SPR_INSTALL_VALUES" --wait --timeout 15m
 {prompt_user}kubectl get pods,pvc,ingress -n suse-registry
 {prompt_user}mkdir -p "$PRIVATE_DIR/spr-trust"
@@ -378,7 +378,7 @@ Discover the actual release name, namespace, and chart version, then record its 
 # Replace these with the existing release's actual identifiers.
 SPR_RELEASE=spr
 SPR_NAMESPACE=suse-registry
-SPR_CHART_VERSION=1.1.29
+SPR_CHART_VERSION=1.3.2
 {prompt_user}helm history "$SPR_RELEASE" -n "$SPR_NAMESPACE"
 {prompt_user}helm get values "$SPR_RELEASE" -n "$SPR_NAMESPACE" \
   > "$PRIVATE_DIR/spr-before-values.yaml"
@@ -430,8 +430,8 @@ fi
   data-spr-harbor-redis-0 data-spr-harbor-trivy-0 \
   database-data-spr-harbor-database-0 \
   spr-harbor-jobservice spr-harbor-registry --wait=true --timeout=5m
-{prompt_user}helm install spr oci://registry.suse.com/private-registry/private-registry-helm \
-  --version 1.1.29 -n suse-registry -f "$SPR_INSTALL_VALUES" \
+{prompt_user}helm install spr oci://registry.suse.com/private-registry/1.3/private-registry-helm \
+  --version 1.3.2 -n suse-registry -f "$SPR_INSTALL_VALUES" \
   --wait --timeout 15m
 ----
 
@@ -519,7 +519,7 @@ Do not pass backend credentials to the {productname} or agent chart.
   https://charts.rancher.com/server-charts/prime/suse-observability
 {prompt_user}helm repo update suse-observability
 {prompt_user}helm upgrade --install "$OBSERVABILITY_RELEASE" suse-observability/suse-observability \
-  --version 2.12.0 \
+  --version 2.14.0 \
   --namespace "$OBSERVABILITY_NAMESPACE" --create-namespace \
   -f "$BACKEND_VALUES" \
   --wait --timeout 45m
@@ -575,11 +575,12 @@ In the UI:
 . Return to the StackPack page, open *Open Telemetry* (the UI uses a space), and click *Install*. This can also be done after deploying the agent, but complete it before validating traces. Wait for its instance to become Active.
 +
 [#fig-observability-installed-stackpacks]
-.Installed Kubernetes and Open Telemetry StackPacks
-image::observability-installed-stackpacks.png[Installed Kubernetes and Open Telemetry StackPacks,width=100%]
+.StackPacks page showing Core StackPacks and Third-party StackPacks including SUSE Private Registry
+image::observability-installed-stackpacks.png[StackPacks page showing Core StackPacks and Third-party StackPacks including SUSE Private Registry,width=100%]
 +
-This includes Kubernetes, its agent and add-on dependencies, and Open Telemetry.
-The screenshot shows the final installed state, not the credential-creation dialog.
+This includes Kubernetes, its agent and add-on dependencies, and SUSE Private Registry under *Third-party StackPacks*.
+Open Telemetry is listed under *Core StackPacks* and must be installed before validating traces.
+The screenshot shows the StackPacks overview, not the credential-creation dialog.
 
 [#pr-observability-install-agent]
 === Installing the agent and telemetry gateway
@@ -622,7 +623,8 @@ otel:
 ----
 
 Prometheus scraping requires the `ServiceMonitor` and `PodMonitor` custom resource definitions (CRDs).
-Chart `1.7.19` supports installing them with `otel.prometheusScraping.monitorCrds.enabled`.
+Chart `1.7.71` enables `installCrds: true` by default for {sobservability} CRDs when {otelemetry} is enabled.
+Prometheus Operator CRDs remain controlled separately by `otel.prometheusScraping.monitorCrds.enabled`.
 
 [NOTE]
 ====
@@ -643,7 +645,7 @@ The `rancherAgent` integration is disabled here by default; enable it separately
 {prompt_user}chmod 600 "$AGENT_VALUES"
 {prompt_user}helm template "$AGENT_RELEASE" \
   suse-observability/suse-observability-agent \
-  --version 1.7.19 \
+  --version 1.7.71 \
   --namespace "$AGENT_NAMESPACE" \
   -f "$AGENT_VALUES" > /dev/null
 ----
@@ -656,7 +658,7 @@ Do not use the backend values file (`$BACKEND_VALUES` or `global-otel.yml`) for 
 ----
 {prompt_user}helm upgrade --install "$AGENT_RELEASE" \
   suse-observability/suse-observability-agent \
-  --version 1.7.19 \
+  --version 1.7.71 \
   --namespace "$AGENT_NAMESPACE" --create-namespace \
   -f "$AGENT_VALUES" \
   --wait --timeout 45m
@@ -726,9 +728,9 @@ Use the tracing-only overlay for an existing registry; the combined Traefik over
 ----
 SPR_RELEASE="${SPR_RELEASE:-spr}"
 SPR_NAMESPACE="${SPR_NAMESPACE:-suse-registry}"
-SPR_CHART_VERSION="${SPR_CHART_VERSION:-1.1.29}"
+SPR_CHART_VERSION="${SPR_CHART_VERSION:-1.3.2}"
 SPR_VALUES="$PWD/observability/spr-otel.yml"
-{prompt_user}helm upgrade "$SPR_RELEASE" oci://registry.suse.com/private-registry/private-registry-helm \
+{prompt_user}helm upgrade "$SPR_RELEASE" oci://registry.suse.com/private-registry/1.3/private-registry-helm \
   --version "$SPR_CHART_VERSION" --namespace "$SPR_NAMESPACE" \
   --reuse-values -f "$SPR_VALUES" \
   --wait --timeout 10m
@@ -818,7 +820,7 @@ The following command uses the exact installed chart version and `--reuse-values
 
 [source,bash,subs="+attributes"]
 ----
-{prompt_user}helm upgrade "$SPR_RELEASE" oci://registry.suse.com/private-registry/private-registry-helm \
+{prompt_user}helm upgrade "$SPR_RELEASE" oci://registry.suse.com/private-registry/1.3/private-registry-helm \
   --version "$SPR_CHART_VERSION" --namespace "$SPR_NAMESPACE" --reuse-values \
   --set metrics.enabled=true \
   --set metrics.serviceMonitor.enabled=true \
@@ -833,7 +835,7 @@ Enable the scraper on the installed agent release while preserving its existing 
 ----
 {prompt_user}helm upgrade "$AGENT_RELEASE" \
   suse-observability/suse-observability-agent \
-  --version 1.7.19 --namespace "$AGENT_NAMESPACE" \
+  --version 1.7.71 --namespace "$AGENT_NAMESPACE" \
   --reuse-values --set otel.prometheusScraping.enabled=true \
   --wait --timeout 10m
 ----
@@ -888,15 +890,25 @@ Public and private projects produce separate series; do not interpret each serie
 === Installing the {productname} metrics dashboard
 
 The {productname} observability dashboard is installed as a StackPack from the {sobservability} StackPacks page.
+The {productname} StackPack is available starting in {sobservability} 2.14.
 A StackPack is a bundled integration that includes the dashboard, monitoring configuration, and setup documentation.
 
 .Install the StackPack
 . In the {sobservability} web interface, navigate to *StackPacks*.
-. Search for *SUSE Private Registry* or browse the Kubernetes category.
-. Select the *SUSE Private Registry* StackPack and choose *Install*.
-. Follow the configuration steps shown in the StackPack's *Configuration* tab.
+. Search for *SUSE Private Registry* or browse the *Third-party StackPacks* section.
+. Select the *SUSE Private Registry* StackPack and review its prerequisites and configuration instructions.
++
+[#fig-observability-spr-stackpack-install]
+.SUSE Private Registry StackPack before installation
+image::observability-spr-stackpack-install.png[SUSE Private Registry StackPack before installation,width=100%]
++
+. Choose *Install* and wait for the instance status to become *Active*.
++
+[#fig-observability-spr-stackpack-installed]
+.SUSE Private Registry StackPack installed and Active
+image::observability-spr-stackpack-installed.png[SUSE Private Registry StackPack installed and Active,width=100%]
 
-After installation completes, the *SUSE Private Registry - Operations* dashboard becomes available under *Dashboards*.
+After installation completes, the *SUSE Private Registry - Operations* dashboard becomes available under *Dashboards* in the *Shared with me* and *All* tabs.
 Use the *Cluster* and *Namespace* variables to filter the dashboard's queries to the selected {kube} cluster and {productname} namespace.
 
 [#tab-observability-dashboard-panels]
@@ -1035,7 +1047,7 @@ For this local k3d installation, protocol inspection and node-agent HTTP tracing
 ----
 {prompt_user}helm --kube-context "$KUBE_CONTEXT" upgrade "$AGENT_RELEASE" \
   suse-observability/suse-observability-agent \
-  -n "$AGENT_NAMESPACE" --version 1.7.19 --reuse-values \
+  -n "$AGENT_NAMESPACE" --version 1.7.71 --reuse-values \
   --set nodeAgent.protocolInspection.enabled=false \
   --set nodeAgent.httpTracing.enabled=false \
   --wait --timeout 5m
@@ -1109,7 +1121,7 @@ Reconcile it using the same version and intended configuration:
 [source,bash,subs="+attributes"]
 ----
 {prompt_user}helm upgrade "$OBSERVABILITY_RELEASE" suse-observability/suse-observability \
-  --version 2.12.0 --namespace "$OBSERVABILITY_NAMESPACE" \
+  --version 2.14.0 --namespace "$OBSERVABILITY_NAMESPACE" \
   --reuse-values -f "$BACKEND_VALUES" --wait --timeout 45m
 ----
 
@@ -1144,7 +1156,7 @@ Disable tracing without uninstalling the backend or agent:
 
 [source,bash,subs="+attributes"]
 ----
-{prompt_user}helm upgrade "$SPR_RELEASE" oci://registry.suse.com/private-registry/private-registry-helm \
+{prompt_user}helm upgrade "$SPR_RELEASE" oci://registry.suse.com/private-registry/1.3/private-registry-helm \
   --version "$SPR_CHART_VERSION" -n "$SPR_NAMESPACE" \
   --reuse-values --set trace.enabled=false --wait --timeout 10m
 ----

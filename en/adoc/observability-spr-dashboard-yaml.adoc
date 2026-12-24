@@ -1,9 +1,0 @@
-include::../common/generic-attributes.adoc[]
-
-[#pr-observability-spr-dashboard-yaml]
-== Installing the StackPack dashboard
-
-The SUSE Private Registry StackPack installs the *SUSE Private Registry - Operations* dashboard. You do not need to create the dashboard from a separate YAML file.
-
-To install the StackPack and view the dashboard, follow the xref:observability-integration.adoc#pr-observability-dashboard[dashboard installation steps].
-The dashboard reports registry health, project and repository counts, artifact totals and pulls, storage usage, visibility and pending jobs.
